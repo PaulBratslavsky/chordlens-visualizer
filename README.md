@@ -1,52 +1,21 @@
 # ChordLens Visualizer
 
-A MIDI monitor for Ableton Live that shows what you play on a **guitar neck**
-or a **piano keyboard**, switchable with a tab.
+A Max for Live device that shows what you're playing on a **guitar neck** or a
+**piano keyboard**, live, inside Ableton.
 
-Play a chord and see where it lives: every position the notes occupy, the
-grips a guitarist would actually reach for as chord diagrams, or all of those
-grips boxed and labelled on one neck.
+Drop it on a MIDI track ahead of your instrument and play. It names the chord,
+shows you where to grab it, and — for melodies — shows the scale position your
+hand should be in, with the line lighting up as it moves through the shape.
 
-Built **twice** — as a VST3/AU plugin with [JUCE](https://juce.com), and as a
-Max for Live device. The music theory is ported from
-[ChordLens](https://github.com/PaulBratslavsky/first-ableton-app), which solves the same problem outside the
-DAW.
-
-> **Which one should you use?** The **Max for Live device**. It sits directly
-> in Live's MIDI chain where a monitor belongs. The plugin exists because it
-> runs in any DAW, and because building both is what taught the difference —
-> see [`docs/vst3-vs-max-for-live.md`](docs/vst3-vs-max-for-live.md).
+It sits in the MIDI-effect chain like Ableton's own MIDI Monitor, passes notes
+straight through, and makes no sound of its own.
 
 ---
 
-## What it does
-
-**Guitar**, in three views:
-
-- **Notes** — lights every position on the neck matching the held
-  pitch-classes. Answers *where does this note live?*
-- **Shapes** — names the chord and searches real fingerings for it, drawn as
-  chord diagrams laid out horizontally, the way the neck sits when you play.
-  Answers *what do I grab?*
-- **Neck** — the same grips boxed and labelled (`FR 2`, `FR 7`, `FR 11`) on
-  one neck, with notes coloured by pitch class, so you can see where the shapes
-  sit relative to each other.
-
-**Piano** — the held notes on a keyboard, root highlighted, range snapped to
-whole octaves so it doesn't shift under your hands.
-
-Plus a chord readout (`Cmaj7`, `Am7`, `G/B`), a note-name toggle, and tunings
-for standard guitar, drop D, DADGAD, and 4-string bass.
-
-Every mode falls back gracefully: a single note has no chord symbol, so the
-chord views show its positions rather than an empty neck.
-
----
-
-## Install (Ableton Live)
+## Install
 
 **Requires Live Suite**, or Live Standard/Intro with the Max for Live add-on.
-Max 9 ships with Live 12 Suite — nothing else to install.
+Max ships with Live Suite — there's nothing else to install.
 
 ### Quick install
 
@@ -54,7 +23,7 @@ Paste this into Terminal. It downloads the device into Live's User Library:
 
 ```bash
 DEST=~/Music/Ableton/User\ Library/Presets/MIDI\ Effects/Max\ MIDI\ Effect
-BASE=https://raw.githubusercontent.com/PaulBratslavsky/chordlens-visualizer/main/max-for-live
+BASE=https://raw.githubusercontent.com/PaulBratslavsky/chordlens-visualizer/main
 
 mkdir -p "$DEST"
 curl -fsSL "$BASE/ChordLens%20Visualizer.amxd" -o "$DEST/ChordLens Visualizer.amxd"
@@ -64,165 +33,208 @@ curl -fsSL "$BASE/chordlens-key.v8.js"         -o "$DEST/chordlens-key.v8.js"
 
 ### Manual install
 
-1. Download the repo: **Code → Download ZIP**, then unzip it.
-2. Open the `max-for-live` folder and take these **three** files:
+1. **Code → Download ZIP** above, then unzip.
+2. Take these **three** files:
    - `ChordLens Visualizer.amxd`
    - `chordlens-visualizer.js`
    - `chordlens-key.v8.js`
-3. Put all three in your Live User Library, in the same folder:
+3. Put all three in the same folder inside your Live User Library:
 
-   ```
-   ~/Music/Ableton/User Library/Presets/MIDI Effects/Max MIDI Effect/
-   ```
-
-   On Windows: `Documents\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\`
+   **macOS** — `~/Music/Ableton/User Library/Presets/MIDI Effects/Max MIDI Effect/`
+   **Windows** — `Documents\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\`
 
 > **All three files must sit side by side.** The device loads its two scripts by
-> bare filename, resolved next to itself — move the `.amxd` on its own and you
+> bare filename, resolved next to itself. Move the `.amxd` on its own and you
 > get an empty box where the fretboard should be.
 
 ### Use it
 
 1. In Live's browser, open **User Library** (or **Categories → Max for Live**).
 2. Drag **ChordLens Visualizer** onto a MIDI track, **before your instrument**.
-3. Play. The neck lights up; your instrument still sounds.
+3. Play.
 
-It's a MIDI effect, so it sits in the chain ahead of the instrument and passes
-notes straight through — no Instrument Rack, no routing, no second track. It
-follows clip playback as well as live playing.
+No Instrument Rack, no routing, no second track — it's a MIDI effect, so it
+sits ahead of the instrument and passes notes through untouched. It follows
+clip playback as well as live playing.
 
-If the device doesn't appear in the browser, click the **↻** refresh at the top
-of the User Library, or restart Live.
+If it doesn't show up, click **↻** at the top of the User Library, or restart
+Live.
 
-## Build from source
+---
 
-*Only needed if you want to change the device or build the plugin.*
+## The views
 
-The Max device is generated from source by `python3 max-for-live/build-device.py
---install`, which writes the `.amxd` and copies it into your User Library along
-with its scripts. Everything below is the VST3/AU plugin.
+Click the buttons in the device to switch. Everything is a click — there's
+nothing to configure.
 
-Requires CMake and Xcode command-line tools. JUCE is expected at `./JUCE`
-(cloned by the setup below); Catch2 is fetched automatically.
+### Guitar
+
+**NOTES** — every position on the neck matching what you're holding. Answers
+*where does this note live?*
+
+**SHAPES** — names the chord and searches real fingerings for it, drawn as
+chord diagrams laid out horizontally, the way the neck sits when you're holding
+the guitar. Barres are drawn as bars, the root is orange, and the hand position
+is labelled (`5fr`). Answers *what do I actually grab?*
+
+**NECK** — the same grips boxed and labelled (`FR 2`, `FR 7`, `FR 11`) on one
+neck, with notes coloured by pitch class, so you can see how the shapes relate
+to each other up the neck.
+
+**MELODY** — one scale position, with the line lighting up as it passes
+through. This is the one for playing a part back: NOTES scatters a single
+melody note across twelve places on the neck, which tells you nothing about
+where to put your hand. `◀ ▶` steps through the positions.
+
+The scale comes from **Ableton's song key** when you've set one — the button
+reads `LIVE`. With no key set it infers one from what you play (`GUESS`), and
+clicking unlinks it so you can cycle the scale by hand (`MANUAL`). Major, the
+modes, harmonic and melodic minor, both pentatonics, blues, whole tone and the
+diminished scales.
+
+### Piano
+
+The held notes on a keyboard, root highlighted, with the range snapped to whole
+octaves so it doesn't shift under your hands while you play.
+
+### Everywhere
+
+A chord readout (`Cmaj7`, `Am7`, `G/B`), a **NAMES** toggle that letters every
+lit position, and tunings for standard guitar, drop D, DADGAD and 4-string
+bass.
+
+---
+
+## How it works
+
+```
+midiin ─┬─▶ midiout                              passthrough, so your instrument
+        │                                        still sounds
+        ├─▶ midiparse ─0─▶ prepend note ─┐
+        │              └─2─▶ prepend cc ─┼─▶ jsui   the views
+live.thisdevice ─▶ v8 (song key) ────────┘
+```
+
+- **`midiin`, not `notein`** — `midiin` carries the track's MIDI including clip
+  playback; `notein` only hears physical MIDI ports and would miss clips.
+- **The passthrough matters.** Without `midiin → midiout` the device swallows
+  the notes and the instrument after it goes silent.
+- **`midiparse` outlet 2 is control change**, which is how all-notes-off
+  (CC 123) arrives when the transport stops. Without it, whatever was sounding
+  at the moment you hit stop stays lit forever — its note-off never comes.
+- **The `v8` object reads Ableton's song key.** It needs to be a separate
+  object because `jsui` draws but cannot touch the Live API, and `v8` can touch
+  it but cannot draw. They talk over a `key <rootPc> <scaleName>` message.
+
+Reading the song key is the thing that makes this a Max device rather than a
+plugin: VST3 and AU expose tempo and playhead position and nothing at all about
+key, scale, clips or track structure.
+
+---
+
+## Files
+
+| File | Role |
+|---|---|
+| `chordlens-visualizer.js` | Music theory and all drawing, run by `jsui` |
+| `chordlens-key.v8.js` | Reads Ableton's song key over the Live API, run by `v8` |
+| `ChordLens Visualizer.amxd` | The device (generated — don't hand-edit) |
+| `ChordLens Visualizer.maxpat` | The same patch as readable JSON (generated) |
+| `build-device.py` | Generates the device from source |
+| `test.js` | Tests for the theory |
+
+No `npm install`, no `node_modules`, no build step to use it.
+
+---
+
+## Development
 
 ```bash
-git clone --depth 1 --branch 8.0.4 https://github.com/juce-framework/JUCE.git
-
-cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j8
+python3 build-device.py --install
 ```
 
-The plugin is copied to your user plug-in folders automatically
-(`COPY_PLUGIN_AFTER_BUILD` in `CMakeLists.txt`):
+Writes the `.amxd` and copies it, with both scripts, into your User Library.
+
+> **Why `--install` matters.** The moment you drag a device into Live, Ableton
+> copies it into your User Library and reads *that* copy from then on — editing
+> the file in this folder silently changes nothing. `--install` keeps them in
+> step.
+
+Most Max for Live workflows have you assemble the `.amxd` by hand in the Max
+editor: drag in a Max MIDI Effect, select all, delete, paste JSON, save. That's
+unnecessary. An `.amxd` is a small binary header wrapping the patcher JSON —
 
 ```
-~/Library/Audio/Plug-Ins/VST3/FretView.vst3
-~/Library/Audio/Plug-Ins/Components/FretView.component
+"ampf" │ len=4 │ "mmmm" │ "meta" │ len=4 │ 1 │ "ptch" │ len │ <JSON> │ NUL
 ```
 
-A standalone app is also built, at
-`build/FretView_artefacts/Release/Standalone/FretView.app` — useful for trying
-the UI with a USB keyboard, no DAW involved.
+— so `build-device.py` writes it directly. The patch is source you can diff,
+not a binary you edit by clicking.
+
+`autowatch` is set, so saving `chordlens-visualizer.js` reloads it in the
+running device in under a second. Changing the *patch* (adding an object) still
+needs the device deleted and dragged in again.
 
 ### Tests
 
-Both sides have their own, and neither needs a DAW:
-
 ```bash
-node max-for-live/test.js                                  # the device
-cmake --build build --target fretview_tests && ./build/tests/fretview_tests
+node test.js
 ```
 
-### Looking at the fretboard without a DAW
+Plain node, no npm, matching the device's own rule. Covers chord detection, the
+voicing search (C still has to give the CAGED shapes `x32010 / x35553 /
+8aa988`), and the scale positions — including the A-minor shapes taken from
+[guitarscale.org](https://www.guitarscale.org/a-minor.html) and a transposition
+check proving C# minor lands exactly four frets above A minor.
 
-`fretview_preview` paints every view straight to PNG — the fast loop for
-iterating on drawing code, and how the off-screen-marker and layout bugs were
-caught without ever opening a DAW:
-
-```bash
-cmake --build build --target fretview_preview
-./build/fretview_preview_artefacts/Release/fretview_preview /tmp
-open /tmp/preview-*.png
-```
+One test exists purely as a scar. `jsui` shares **one global scope across the
+whole file**, and the voicing search and the scale code both defined a constant
+called `MIN_POSITION_GAP`. The later declaration silently won, so scale
+positions came out spaced three frets apart instead of two — no error, just
+wrong shapes. Scale constants are prefixed now, and the test pins both
+behaviours.
 
 ---
 
-## Using the VST3 plugin in Ableton Live
+## Troubleshooting
 
-*(For everyday use in Live, prefer the Max for Live device below — it needs
-none of this.)*
+**A knob or dial appears where the fretboard should be.**
+`jsui` couldn't find its script and fell back to Max's `jsui_default.js`, which
+draws a 2D dial. Either the scripts aren't next to the `.amxd`, or the patcher
+declares the object wrongly — `jsui` is a *UI* object, so it needs its own
+`maxclass` and a `filename` attribute:
 
-**The plugin is an instrument, not a MIDI effect.** That is not an oversight —
-Live does not route a track's MIDI to third-party plugins in the MIDI-effect
-slot, so presenting as an instrument is the only way a monitor is handed the
-notes. It produces silence.
-
-A track has only one instrument slot, so FretView would displace the synth
-you're playing. The answer is to run them **in parallel** rather than in
-series.
-
-### Recommended: an Instrument Rack
-
-An Instrument Rack holds several chains, and **every chain receives the same
-MIDI**. Your instrument makes sound; FretView silently watches the same notes.
-One track, no routing.
-
-1. Select your existing instrument on the track and press **⌘G**. It's now
-   inside an Instrument Rack, as chain 1.
-2. Click **Show/Hide Chain List** on the rack's left edge (the top button of
-   the three).
-3. Drag **FretView** from the browser into the chain list, below your
-   instrument's chain.
-
-Both chains now get every note. Save the rack as a preset and it's a single
-drag next time.
-
-```
-┌─ Instrument Rack ──────────────────┐
-│  MIDI ─┬─▶ chain 1: your synth ──▶ audio
-│        └─▶ chain 2: FretView   ──▶ (silence)
-└────────────────────────────────────┘
+```json
+{"maxclass": "jsui", "filename": "chordlens-visualizer.js", ...}   ✓
+{"maxclass": "newobj", "text": "jsui chordlens-visualizer.js"}     ✗ argument dropped
 ```
 
-### Alternative: a separate monitor track
+The second form is how plain objects (`midiin`, `prepend note`) are written,
+and it fails silently for UI objects.
 
-Useful for watching a track you aren't currently focused on, and it follows
-clip playback too:
+**Changes to a script do nothing.** Live reads the User Library copy, not this
+folder. Re-run `build-device.py --install`.
 
-1. Create a **MIDI track** and drop **FretView** on it (Instruments → Paul →
-   FretView).
-2. On that track, set **MIDI From** to the track you're playing, and
-   **Monitor** to **In**.
+**The device won't pick up a rebuilt `.amxd`.** Delete it from the track and
+drag a fresh one in — Live holds the loaded patch in memory.
 
-Costs a track, but the fretboard keeps working while you edit elsewhere.
+**Notes stay lit after the transport stops.** That's what the CC 123 branch
+prevents. Check **Window → Max Console** for script errors.
 
-> **Live 12 note:** if the plugin doesn't appear, go to
-> **Settings → Plug-Ins** and hit **Rescan**. Live only scans on launch and
-> when asked.
+**The scale looks wrong.** Check whether the button reads `LIVE`, `GUESS` or
+`MANUAL`. Live's key is global to the set, so a section that modulates will
+disagree with it — click to unlink and set the scale yourself.
 
 ---
 
-## Layout
+## Related
 
-```
-max-for-live/ The device: theory + views in JS, the Live-API key reader, the
-              generator that writes the .amxd, and `node test.js`.
-src/core/     Music theory. Pure C++17, no JUCE. Unit-tested.
-src/plugin/   PluginProcessor (audio thread) and PluginEditor (UI thread).
-src/ui/       FretboardComponent · ChordBoxes · PianoComponent — drawing only,
-              they own no theory.
-tests/        Catch2 tests over core/.
-tools/        Offline PNG renderer for every view.
-docs/         Architecture notes, the VST learner's guide, and the comparison.
-```
-
-## Status
-
-The Max for Live device is the one to use day to day. The plugin was the
-learning exercise, and remains the portable option — it runs in any DAW. The
-reasoning behind that split, and how to make the same call for a different
-device, is in [`docs/vst3-vs-max-for-live.md`](docs/vst3-vs-max-for-live.md).
-
-Start with [`docs/architecture.md`](docs/architecture.md) for how the pieces
-fit together, or [`docs/guide/`](docs/guide/README.md) to learn plugin
-development from the ground up using this project as the worked example.
+- **[ChordLens](https://github.com/PaulBratslavsky/first-ableton-app)** — the
+  desktop app this grew out of, with a Max for Live bridge that sends notes,
+  key and transport out over a WebSocket.
+- **[vst3-plugin-lesson](https://github.com/PaulBratslavsky/vst3-plugin-lesson)**
+  — the same idea built as a VST3/AU plugin, plus an eight-chapter guide to
+  audio plugin development written from it. It also explains why this ended up
+  as a Max device: Live doesn't route track MIDI to third-party plugins in the
+  MIDI-effect slot, so the plugin needs an Instrument Rack workaround to do the
+  same job slightly worse.

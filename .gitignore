@@ -1,6 +1,7 @@
+.DS_Store
+
+# Left over from when this repo also held the VST3 plugin.
+# The plugin now lives at github.com/PaulBratslavsky/vst3-plugin-lesson
 build/
 build-*/
 JUCE/
-*.o
-*.a
-.DS_Store

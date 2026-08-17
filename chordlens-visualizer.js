@@ -4,14 +4,16 @@
 // draws the fretboard or keyboard with mgraphics. Dependency-free — no npm, no
 // node_modules — like the ChordLens device.
 //
-// This is the same music theory as the VST3's src/core/, ported to JS. The
-// port is deliberate duplication: see docs/vst3-vs-max-for-live.md for why the
-// two versions don't share code, and what each approach costs.
+// The music theory started life in a VST3 built alongside this, and was ported
+// here. That plugin now lives on its own at
+// github.com/PaulBratslavsky/vst3-plugin-lesson, which also explains why the
+// Max device is the version worth using.
 //
-// The interesting difference from the plugin: there is no audio thread here.
-// Max calls note() and paint() on its own scheduler, and the voicing search
-// runs inline in the note handler. In the VST3 that would be a dropout; here
-// it is simply a function call. See guide chapter 4 for why.
+// One difference from a plugin is worth knowing, because it shapes this file:
+// there is no audio thread here. Max calls note() and paint() on its own
+// scheduler, so the voicing search runs inline in the note handler. In a
+// plugin the same call would have to be pushed onto a UI timer -- running it
+// on the audio thread would allocate past a hard deadline and drop audio.
 
 autowatch = 1;
 
@@ -20,7 +22,7 @@ mgraphics.relative_coords = 0;
 mgraphics.autofill = 0;
 
 // ---------------------------------------------------------------------------
-// Theory — ported from the VST3's src/core/
+// Theory
 // ---------------------------------------------------------------------------
 
 var SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -188,7 +190,7 @@ function fretPositionsFor(pitches, tuning) {
     return out;
 }
 
-// --- Scales (ported from the VST3's Scales.cpp) -----------------------------
+// --- Scales -----------------------------------------------------------------
 //
 // The chord side answers "what do I grab?". This answers the melodic
 // equivalent: "where do I put my hand to play this line?" A scale spans the
@@ -350,7 +352,7 @@ function inferScale(pitches) {
     return best;
 }
 
-// --- Voicing search (ported from the VST3's Voicings.cpp) -------------------
+// --- Voicing search ---------------------------------------------------------
 
 var SPAN = 4, MIN_SOUNDING = 3, MAX_FINGERS = 4, MAX_INNER_MUTES = 2;
 var MAX_COMFORTABLE_GAP = 8, MIN_POSITION_GAP = 3;
@@ -590,8 +592,8 @@ function recompute() {
     detected = detectChord(pitches);
     positions = fretPositionsFor(pitches, tuning());
 
-    // No audio thread here, so the search runs inline. In the VST3 the same
-    // call had to be moved to a 30Hz UI timer to keep it off processBlock.
+    // No audio thread here, so the search runs inline. In a plugin the same
+    // call has to be pushed onto a UI timer to keep it off the audio callback.
     var wantShapes = instrument === 0 && (mode === 1 || mode === 2) && detected.symbol;
     shapes = wantShapes ? voicingsFor(detected.symbol, tuning(), SHAPES_SHOWN) : [];
 
