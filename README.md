@@ -227,6 +227,12 @@ disagree with it — click to unlink and set the scale yourself.
 
 ---
 
+## Licence
+
+[MIT](LICENSE). Do what you like with it.
+
+---
+
 ## Related
 
 - **[ChordLens](https://github.com/PaulBratslavsky/first-ableton-app)** — the
