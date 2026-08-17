@@ -933,6 +933,87 @@ function paintMelody(g) {
                  sounding ? [0.10, 0.10, 0.12] : [0.85, 0.85, 0.88], true);
         }
     }
+
+    paintPlayedOutsideShape(g, pos);
+}
+
+/**
+ * Draw what is actually being played, wherever it lands.
+ *
+ * The scale shape only covers in-scale notes inside the box, so on its own it
+ * silently swallows two things: an accidental, and a note the line reached for
+ * outside the position. Both are the notes you most want to see -- a piece
+ * that moves between scales is mostly made of them.
+ *
+ * Anything already drawn as part of the shape is left alone; this fills in the
+ * rest, ringed so you can tell at a glance whether a note belongs to the
+ * shape, sits outside the box, or is outside the scale altogether.
+ */
+function paintPlayedOutsideShape(g, pos) {
+    var drawn = {};
+    for (var i = 0; i < pos.notes.length; i++) {
+        drawn[pos.notes[i].string + ":" + pos.notes[i].fret] = true;
+    }
+
+    var scalePcs = {};
+    var list = scalePitchClasses(scaleRootPc, SCALES[scaleIndex][1]);
+    for (i = 0; i < list.length; i++) scalePcs[list[i]] = true;
+
+    var t = tuning();
+    var radius = Math.min(9, g.stringGap * 0.46);
+
+    for (var pitchKey in held) {
+        if (!held.hasOwnProperty(pitchKey)) continue;
+        var pitch = parseInt(pitchKey, 10);
+        var pc = pitchClass(pitch);
+        var inScale = scalePcs[pc] === true;
+
+        // Every place this exact pitch can be fretted.
+        for (var str = 0; str < t.length; str++) {
+            var fret = pitch - t[str];
+            if (fret < 0 || fret > FRET_COUNT) continue;
+            if (drawn[str + ":" + fret]) continue;
+
+            var inBox = fret >= pos.startFret && fret <= pos.endFret;
+            var c = centre(g, str, fret);
+            var r = inBox ? radius : radius * 0.8;
+
+            rgba(PC_COLORS[pc], inBox ? 1.0 : 0.5);
+            mgraphics.ellipse(c[0] - r, c[1] - r, r * 2, r * 2);
+            mgraphics.fill();
+
+            // A ring says why this note is not part of the shape: white for an
+            // accidental, faint for in-scale but out of position.
+            mgraphics.set_line_width(inScale ? 1.0 : 2.0);
+            if (inScale) rgba([1, 1, 1], 0.35);
+            else rgb([1, 1, 1]);
+            mgraphics.ellipse(c[0] - r, c[1] - r, r * 2, r * 2);
+            mgraphics.stroke();
+
+            if (r >= 6) {
+                var label = SHARP_NAMES[pc];
+                text(label, c[0] - (label.length > 1 ? 6 : 3), c[1] + 3, 8,
+                     [0.10, 0.10, 0.12], true);
+            }
+        }
+    }
+}
+
+/** Held notes that the current scale does not contain, named, low to high. */
+function outOfScaleNames() {
+    var inScale = {};
+    var list = scalePitchClasses(scaleRootPc, SCALES[scaleIndex][1]);
+    for (var i = 0; i < list.length; i++) inScale[list[i]] = true;
+
+    var names = [], seen = {};
+    var pitches = heldPitches();
+    for (i = 0; i < pitches.length; i++) {
+        var pc = pitchClass(pitches[i]);
+        if (inScale[pc] || seen[pc]) continue;
+        seen[pc] = true;
+        names.push(SHARP_NAMES[pc]);
+    }
+    return names;
 }
 
 /** Pitch-classes currently sounding, for the "another octave of it" state. */
@@ -1220,10 +1301,20 @@ function paintHeader(g) {
         paintButton(b.next, ">", false);
 
         var label = scaleLabel();
-        text(label, b.link.x - mgraphics.text_measure(label)[0] - 14, 16, 14, TEXT, true);
+        var labelX = b.link.x - mgraphics.text_measure(label)[0] - 14;
+        text(label, labelX, 16, 14, TEXT, true);
         if (scalePos.length) {
             var counter = (positionIndex + 1) + "/" + scalePos.length;
-            text(counter, b.link.x - mgraphics.text_measure(label)[0] - 46, 15, 9, DIM, false);
+            text(counter, labelX - 32, 15, 9, DIM, false);
+        }
+
+        // Name the accidentals as they go by. A piece that moves between keys
+        // is mostly made of these, and seeing which note is fighting the scale
+        // is how you tell a passing tone from a modulation.
+        var outside = outOfScaleNames();
+        if (outside.length) {
+            var warning = outside.join(" ") + " out of key";
+            text(warning, b.mode.x + b.mode.w + 12, 16, 10, [1.0, 0.55, 0.35], true);
         }
         return;
     }

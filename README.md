@@ -92,6 +92,13 @@ clicking unlinks it so you can cycle the scale by hand (`MANUAL`). Major, the
 modes, harmonic and melodic minor, both pentatonics, blues, whole tone and the
 diminished scales.
 
+**Notes outside the scale are still shown**, ringed in white, and named in the
+header as they go by (`A# out of key`). A note that is in the scale but outside
+the current box gets a fainter ring. This matters for anything that moves
+between keys: hiding a note because it doesn't fit the scale would hide exactly
+the note you want to look at, and seeing which one is fighting the scale is how
+you tell a passing tone from a modulation.
+
 ### Piano
 
 The held notes on a keyboard, root highlighted, with the range snapped to whole
