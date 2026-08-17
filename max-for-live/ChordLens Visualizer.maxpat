@@ -172,6 +172,59 @@
             },
             {
                 "box": {
+                    "id": "obj-thisdevice",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "patching_rect": [
+                        560.0,
+                        60.0,
+                        110.0,
+                        22.0
+                    ],
+                    "text": "live.thisdevice",
+                    "outlettype": [
+                        "bang",
+                        "bang",
+                        ""
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-key",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "patching_rect": [
+                        560.0,
+                        100.0,
+                        170.0,
+                        22.0
+                    ],
+                    "text": "v8 chordlens-key.v8.js",
+                    "outlettype": [
+                        ""
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-comment-key",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        740.0,
+                        102.0,
+                        180.0,
+                        20.0
+                    ],
+                    "text": "song key -> the view"
+                }
+            },
+            {
+                "box": {
                     "id": "obj-ui",
                     "maxclass": "jsui",
                     "numinlets": 1,
@@ -262,6 +315,30 @@
                 "patchline": {
                     "source": [
                         "obj-prepend-cc",
+                        0
+                    ],
+                    "destination": [
+                        "obj-ui",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-thisdevice",
+                        0
+                    ],
+                    "destination": [
+                        "obj-key",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-key",
                         0
                     ],
                     "destination": [

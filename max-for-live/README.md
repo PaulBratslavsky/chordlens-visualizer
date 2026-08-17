@@ -10,18 +10,30 @@ See [`../docs/vst3-vs-max-for-live.md`](../docs/vst3-vs-max-for-live.md) for
 the full comparison of the two approaches.
 
 ```
-midiin ─┬─▶ midiout                             passthrough, so your instrument
-        │                                       still sounds
-        └─▶ midiparse ─▶ prepend note ─▶ jsui   the views
+midiin ─┬─▶ midiout                              passthrough, so your instrument
+        │                                        still sounds
+        ├─▶ midiparse ─0─▶ prepend note ─┐
+        │              └─2─▶ prepend cc ─┼─▶ jsui   the views
+live.thisdevice ─▶ v8 (song key) ────────┘
 ```
 
 `midiin` (not `notein`) carries the track's MIDI **including clip playback**.
+`midiparse` outlet 2 is control change, which is how all-notes-off (CC 123)
+arrives when the transport stops — without it, notes stay lit forever.
+
+The `v8` object reads **Ableton's song key** and forwards it to the view. This
+is the one thing here a plugin could not do: VST3 and AU expose tempo and
+playhead position and nothing about key. It needs its own object because
+`jsui` draws but cannot touch the Live API, and `v8` can touch it but cannot
+draw.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `chordlens-visualizer.js` | Everything: music theory + all drawing, run by the `jsui` object |
+| `chordlens-visualizer.js` | Music theory + all drawing, run by the `jsui` object |
+| `chordlens-key.v8.js` | Reads Ableton's song key over the Live API, run by `v8` |
+| `test.js` | Tests for the theory — `node test.js`, no npm |
 | `build-device.py` | Generates `ChordLens Visualizer.amxd` and `ChordLens Visualizer.maxpat` |
 | `ChordLens Visualizer.amxd` | The device (generated — don't hand-edit) |
 | `ChordLens Visualizer.maxpat` | The same patch as readable JSON (generated) |
@@ -29,7 +41,13 @@ midiin ─┬─▶ midiout                             passthrough, so your ins
 No `npm install`, no `node_modules`. Requires Live Suite (or the Max for Live
 add-on) — Max 9.1.4 ships with Live 12 Suite.
 
-## Build and install
+## Install
+
+Just want to use it? See [the install instructions in the main
+README](../README.md#install-ableton-live) — download three files into Live's
+User Library, no build step.
+
+## Build from source
 
 ```bash
 python3 build-device.py --install
@@ -65,7 +83,7 @@ Everything is a click in the device UI:
 | Control | Does |
 |---|---|
 | **GUITAR / PIANO** | Switch instrument |
-| **NOTES / SHAPES / NECK** | Cycle the guitar view |
+| **NOTES / SHAPES / NECK / MELODY** | Cycle the guitar view |
 | **NAMES** | Letter every lit position |
 | **Tuning** | Cycles Guitar → Drop D → DADGAD → Bass |
 
@@ -77,6 +95,17 @@ Everything is a click in the device UI:
   the root is orange, and the position is labelled (`5fr`).
 - **NECK** — the same grips boxed and labelled (`FR 2`, `FR 7`, `FR 11`) on one
   neck, notes coloured by pitch class, so you can see how the shapes relate.
+
+- **MELODY** — one scale position on the neck, with the line lighting up as it
+  passes through. For playing a part back: NOTES scatters a single melody note
+  across twelve places on the neck, which tells you nothing about where to put
+  your hand. `◀ ▶` steps the positions.
+
+  The scale comes from **Ableton's key** when you've set one — the button reads
+  `LIVE`. With no key set it infers one from what you play (`GUESS`), and
+  clicking the button unlinks so you can cycle the scale yourself (`MANUAL`).
+  Major, the modes, harmonic and melodic minor, both pentatonics, blues, whole
+  tone and the diminished scales.
 
 **Piano** shows the held notes on a keyboard, root highlighted, with the range
 snapped to whole octaves so it doesn't shift under your hands.
@@ -124,22 +153,23 @@ loaded patch in memory.
 That's what the `midiparse → prepend cc → jsui` branch prevents; CC 123 is
 all-notes-off. If it recurs, check the Max Console for script errors.
 
-## Verifying the theory
+## Tests
 
-The script's theory has no Max dependencies, so it runs under plain Node with
-the two UI globals stubbed:
+The theory has no Max dependencies, so it runs under plain node with the two UI
+globals stubbed. No npm, matching the device's own rule:
 
 ```bash
-node --check chordlens-visualizer.js
+node test.js
 ```
 
-It produces the same shapes as the C++ and the original ChordLens TypeScript:
+It checks chord detection and the voicing search (C still gives the CAGED
+shapes `x32010 / x35553 / 8aa988`) and the scale positions, including the
+A-minor shapes taken from guitarscale.org and a transposition check that proves
+C# minor lands exactly four frets above A minor.
 
-```
-C   ->  x32010  x35553  8aa988
-D   ->  xx0232  x57775  accbaa
-F   ->  133211  x87565  x8aaa8
-```
-
-Unlike the VST3's `core/`, this copy has **no test suite** — a real gap, and
-the main cost of maintaining the logic in two languages.
+One test exists purely as a regression guard. `jsui` shares **one global scope
+across the whole file**, and the voicing search and the scale code both defined
+a constant called `MIN_POSITION_GAP`. The later declaration silently won, and
+scale positions came out spaced three frets apart instead of two — no error,
+just wrong shapes. Scale constants are prefixed now, and the test pins both
+behaviours so a re-collision fails loudly.

@@ -43,7 +43,64 @@ chord views show its positions rather than an empty neck.
 
 ---
 
-## Build
+## Install (Ableton Live)
+
+**Requires Live Suite**, or Live Standard/Intro with the Max for Live add-on.
+Max 9 ships with Live 12 Suite — nothing else to install.
+
+### Quick install
+
+Paste this into Terminal. It downloads the device into Live's User Library:
+
+```bash
+DEST=~/Music/Ableton/User\ Library/Presets/MIDI\ Effects/Max\ MIDI\ Effect
+BASE=https://raw.githubusercontent.com/PaulBratslavsky/chordlens-visualizer/main/max-for-live
+
+mkdir -p "$DEST"
+curl -fsSL "$BASE/ChordLens%20Visualizer.amxd" -o "$DEST/ChordLens Visualizer.amxd"
+curl -fsSL "$BASE/chordlens-visualizer.js"     -o "$DEST/chordlens-visualizer.js"
+curl -fsSL "$BASE/chordlens-key.v8.js"         -o "$DEST/chordlens-key.v8.js"
+```
+
+### Manual install
+
+1. Download the repo: **Code → Download ZIP**, then unzip it.
+2. Open the `max-for-live` folder and take these **three** files:
+   - `ChordLens Visualizer.amxd`
+   - `chordlens-visualizer.js`
+   - `chordlens-key.v8.js`
+3. Put all three in your Live User Library, in the same folder:
+
+   ```
+   ~/Music/Ableton/User Library/Presets/MIDI Effects/Max MIDI Effect/
+   ```
+
+   On Windows: `Documents\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\`
+
+> **All three files must sit side by side.** The device loads its two scripts by
+> bare filename, resolved next to itself — move the `.amxd` on its own and you
+> get an empty box where the fretboard should be.
+
+### Use it
+
+1. In Live's browser, open **User Library** (or **Categories → Max for Live**).
+2. Drag **ChordLens Visualizer** onto a MIDI track, **before your instrument**.
+3. Play. The neck lights up; your instrument still sounds.
+
+It's a MIDI effect, so it sits in the chain ahead of the instrument and passes
+notes straight through — no Instrument Rack, no routing, no second track. It
+follows clip playback as well as live playing.
+
+If the device doesn't appear in the browser, click the **↻** refresh at the top
+of the User Library, or restart Live.
+
+## Build from source
+
+*Only needed if you want to change the device or build the plugin.*
+
+The Max device is generated from source by `python3 max-for-live/build-device.py
+--install`, which writes the `.amxd` and copies it into your User Library along
+with its scripts. Everything below is the VST3/AU plugin.
 
 Requires CMake and Xcode command-line tools. JUCE is expected at `./JUCE`
 (cloned by the setup below); Catch2 is fetched automatically.
@@ -69,10 +126,10 @@ the UI with a USB keyboard, no DAW involved.
 
 ### Tests
 
-The music theory is a plain C++ library with no JUCE dependency, so it tests in
-seconds without a plugin host:
+Both sides have their own, and neither needs a DAW:
 
 ```bash
+node max-for-live/test.js                                  # the device
 cmake --build build --target fretview_tests && ./build/tests/fretview_tests
 ```
 
@@ -90,7 +147,7 @@ open /tmp/preview-*.png
 
 ---
 
-## Using the plugin in Ableton Live
+## Using the VST3 plugin in Ableton Live
 
 *(For everyday use in Live, prefer the Max for Live device below — it needs
 none of this.)*
@@ -145,30 +202,17 @@ Costs a track, but the fretboard keeps working while you edit elsewhere.
 
 ---
 
-## The Max for Live device (recommended in Live)
-
-Sits in the **MIDI-effect slot** — no Instrument Rack, no routing — because
-Live hosts Max devices natively rather than as third-party plugins. Same reason
-Ableton's own MIDI Monitor is an `.amxd`.
-
-```bash
-python3 max-for-live/build-device.py --install
-```
-
-Then drag **ChordLens Visualizer** onto a MIDI track, before your instrument.
-
-Live-only and needs Suite. See [`max-for-live/README.md`](max-for-live/README.md).
-
 ## Layout
 
 ```
+max-for-live/ The device: theory + views in JS, the Live-API key reader, the
+              generator that writes the .amxd, and `node test.js`.
 src/core/     Music theory. Pure C++17, no JUCE. Unit-tested.
 src/plugin/   PluginProcessor (audio thread) and PluginEditor (UI thread).
 src/ui/       FretboardComponent · ChordBoxes · PianoComponent — drawing only,
               they own no theory.
 tests/        Catch2 tests over core/.
 tools/        Offline PNG renderer for every view.
-max-for-live/ The Max for Live device — same theory in JS, plus its generator.
 docs/         Architecture notes, the VST learner's guide, and the comparison.
 ```
 

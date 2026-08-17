@@ -82,6 +82,22 @@ def patcher():
         box("obj-comment-cc", "comment", "CC 123 = all notes off",
             (516.0, 142.0, 200.0, 20.0)),
 
+        # Ableton's song key. Only a Max device can read this -- the plugin
+        # formats expose tempo and playhead position and nothing about key.
+        #
+        # It needs its own object because `jsui` draws but cannot touch the
+        # Live API, and `v8` can touch it but cannot draw. They talk over a
+        # `key <rootPc> <scaleName>` message.
+        #
+        # live.thisdevice gates it: asking Live anything before the device is
+        # fully loaded is the classic Max for Live race, and comes back empty.
+        box("obj-thisdevice", "newobj", "live.thisdevice", (560.0, 60.0, 110.0, 22.0),
+            outlets=3, outlettype=["bang", "bang", ""]),
+        box("obj-key", "newobj", "v8 chordlens-key.v8.js", (560.0, 100.0, 170.0, 22.0),
+            inlets=1, outlets=1, outlettype=[""]),
+        box("obj-comment-key", "comment", "song key -> the view",
+            (740.0, 102.0, 180.0, 20.0)),
+
         # The UI.
         #
         # A jsui is a *UI* object, so it gets its own maxclass and names its
@@ -109,6 +125,8 @@ def patcher():
         line("obj-prepend", "obj-ui"),
         line("obj-midiparse", "obj-prepend-cc", outlet=2),  # outlet 2: control change
         line("obj-prepend-cc", "obj-ui"),
+        line("obj-thisdevice", "obj-key"),               # loaded -> start observing
+        line("obj-key", "obj-ui"),                       # key <rootPc> <scaleName>
     ]
 
     return {
@@ -176,7 +194,8 @@ def main() -> int:
         os.makedirs(dest, exist_ok=True)
         # The device loads its script by bare filename, resolved next to
         # itself -- so both files have to travel together.
-        for name in ("ChordLens Visualizer.amxd", "chordlens-visualizer.js"):
+        for name in ("ChordLens Visualizer.amxd", "chordlens-visualizer.js",
+                     "chordlens-key.v8.js"):
             shutil.copy2(os.path.join(HERE, name), os.path.join(dest, name))
             print("installed", os.path.join(dest, name))
 

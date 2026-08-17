@@ -188,6 +188,168 @@ function fretPositionsFor(pitches, tuning) {
     return out;
 }
 
+// --- Scales (ported from the VST3's Scales.cpp) -----------------------------
+//
+// The chord side answers "what do I grab?". This answers the melodic
+// equivalent: "where do I put my hand to play this line?" A scale spans the
+// whole neck, which is useless to a player -- what you use is a *position*, a
+// box of five frets where the scale lies under one hand.
+
+var SCALES = [
+    ["Major",                 [0, 2, 4, 5, 7, 9, 11]],
+    ["Minor",                 [0, 2, 3, 5, 7, 8, 10]],
+    ["Dorian",                [0, 2, 3, 5, 7, 9, 10]],
+    ["Phrygian",              [0, 1, 3, 5, 7, 8, 10]],
+    ["Lydian",                [0, 2, 4, 6, 7, 9, 11]],
+    ["Mixolydian",            [0, 2, 4, 5, 7, 9, 10]],
+    ["Locrian",               [0, 1, 3, 5, 6, 8, 10]],
+    ["Harmonic Minor",        [0, 2, 3, 5, 7, 8, 11]],
+    ["Melodic Minor",         [0, 2, 3, 5, 7, 9, 11]],
+    ["Major Pentatonic",      [0, 2, 4, 7, 9]],
+    ["Minor Pentatonic",      [0, 3, 5, 7, 10]],
+    ["Blues",                 [0, 3, 5, 6, 7, 10]],
+    ["Whole Tone",            [0, 2, 4, 6, 8, 10]],
+    ["Diminished",            [0, 2, 3, 5, 6, 8, 9, 11]],
+    ["Half-Whole Diminished", [0, 1, 3, 4, 6, 7, 9, 10]]
+];
+
+/** Live's names for scales don't always match guitar teaching's. */
+var SCALE_ALIASES = {
+    "aeolian": "Minor", "natural minor": "Minor", "ionian": "Major",
+    "pentatonic minor": "Minor Pentatonic", "pentatonic major": "Major Pentatonic",
+    "whole-half diminished": "Diminished", "major blues": "Blues"
+};
+
+function scaleIndexByName(name) {
+    if (!name) return -1;
+    var wanted = String(name).toLowerCase();
+    for (var i = 0; i < SCALES.length; i++) {
+        if (SCALES[i][0].toLowerCase() === wanted) return i;
+    }
+    var alias = SCALE_ALIASES[wanted];
+    if (!alias) return -1;
+    for (i = 0; i < SCALES.length; i++) if (SCALES[i][0] === alias) return i;
+    return -1;
+}
+
+function scalePitchClasses(rootPc, intervals) {
+    var pcs = [];
+    for (var i = 0; i < intervals.length; i++) pcs.push(pitchClass(rootPc + intervals[i]));
+    return pcs;
+}
+
+// Prefixed deliberately. A jsui shares one global scope across the whole file,
+// so an unprefixed MIN_POSITION_GAP here collided with the voicing search's own
+// constant of the same name -- the later declaration silently won and scale
+// positions came out spaced wrong. The C++ has no such hazard: each file's
+// constants live in their own anonymous namespace.
+var SCALE_POSITION_SPAN = 4;
+var SCALE_MIN_NOTES_PER_STRING = 2;
+var SCALE_MIN_POSITION_GAP = 2;
+
+/**
+ * The playable positions for a scale, ordered up the neck.
+ *
+ * Anchored to where roots sit on the neck -- the CAGED principle, and the only
+ * anchor that isn't arbitrary. Sliding a bare window finds a playable box at
+ * nearly every fret, which would leave the spacing filter deciding the answer
+ * rather than the music.
+ */
+function scalePositions(rootPc, intervals, tuning, fretCount) {
+    var pcs = {};
+    var list = scalePitchClasses(rootPc, intervals);
+    for (var i = 0; i < list.length; i++) pcs[list[i]] = true;
+
+    var strings = tuning.length;
+    var root = pitchClass(rootPc);
+    var s, fret;
+
+    var anchors = {};
+    for (s = 0; s < strings; s++) {
+        for (fret = 0; fret <= fretCount; fret++) {
+            if (pitchClass(tuning[s] + fret) !== root) continue;
+            // Put the hand where that root can be played comfortably.
+            anchors[Math.max(0, fret - 1)] = true;
+        }
+    }
+
+    var bases = [];
+    for (var key in anchors) if (anchors.hasOwnProperty(key)) bases.push(parseInt(key, 10));
+    bases.sort(function (a, b) { return a - b; });
+
+    var kept = [];
+    var lastBase = -SCALE_MIN_POSITION_GAP;
+
+    for (var b = 0; b < bases.length; b++) {
+        var base = bases[b];
+        if (base + SCALE_POSITION_SPAN > fretCount) continue;
+
+        var playable = true;
+        for (s = 0; s < strings && playable; s++) {
+            var onThisString = 0;
+            for (fret = base; fret <= base + SCALE_POSITION_SPAN; fret++) {
+                if (pcs[pitchClass(tuning[s] + fret)]) onThisString++;
+            }
+            playable = onThisString >= SCALE_MIN_NOTES_PER_STRING;
+        }
+        if (!playable) continue;
+
+        // The window never extends below `base`: a position is named for where
+        // the hand sits, not for the one note under it.
+        var notes = [];
+        var startFret = base + SCALE_POSITION_SPAN, endFret = base, hasRoot = false;
+        for (s = 0; s < strings; s++) {
+            for (fret = base; fret <= Math.min(fretCount, base + SCALE_POSITION_SPAN); fret++) {
+                var pc = pitchClass(tuning[s] + fret);
+                if (!pcs[pc]) continue;
+                notes.push({ string: s, fret: fret });
+                if (fret < startFret) startFret = fret;
+                if (fret > endFret) endFret = fret;
+                if (pc === root) hasRoot = true;
+            }
+        }
+
+        if (!hasRoot || !notes.length) continue;
+        if (kept.length && base - lastBase < SCALE_MIN_POSITION_GAP) continue;
+        lastBase = base;
+        kept.push({ startFret: startFret, endFret: endFret, notes: notes });
+    }
+    return kept;
+}
+
+/** Guess the scale that best fits a run of played pitches. */
+function inferScale(pitches) {
+    if (pitches.length < 3) return null;
+
+    var weight = {};
+    for (var i = 0; i < pitches.length; i++) {
+        var pc = pitchClass(pitches[i]);
+        weight[pc] = (weight[pc] || 0) + 1;
+    }
+
+    var best = null, bestScore = -1;
+    for (var root = 0; root < 12; root++) {
+        for (var sc = 0; sc < SCALES.length; sc++) {
+            var pcs = scalePitchClasses(root, SCALES[sc][1]);
+            var inScale = {};
+            for (var k = 0; k < pcs.length; k++) inScale[pcs[k]] = true;
+
+            var covered = 0;
+            for (var p in weight) {
+                if (weight.hasOwnProperty(p) && inScale[p]) covered += weight[p];
+            }
+            // Most notes explained, then the commoner scale, then the tighter
+            // fit -- a chromatic set would otherwise explain everything.
+            var score = covered * 100 - sc * 2 - pcs.length;
+            if (score > bestScore) {
+                bestScore = score;
+                best = { root: root, scale: sc };
+            }
+        }
+    }
+    return best;
+}
+
 // --- Voicing search (ported from the VST3's Voicings.cpp) -------------------
 
 var SPAN = 4, MIN_SOUNDING = 3, MAX_FINGERS = 4, MAX_INNER_MUTES = 2;
@@ -390,7 +552,24 @@ function voicingToString(v) {
 
 var held = {};          // pitch -> true
 var instrument = 0;     // 0 = Guitar, 1 = Piano
-var mode = 0;           // 0 = Notes, 1 = Shapes, 2 = Neck (guitar only)
+var mode = 0;           // 0 = Notes, 1 = Shapes, 2 = Neck, 3 = Melody (guitar only)
+
+// Scale state. `followLive` means the key comes from Ableton over the Live
+// API; the v8 object calls key() whenever the song key changes.
+var scaleRootPc = 0;
+var scaleIndex = 0;
+var followLive = true;
+var haveLiveKey = false;
+var positionIndex = 0;
+var scalePos = [];
+
+/**
+ * A short memory of what has been played, for inferring the scale when Live
+ * has no key set. A melody arrives one note at a time, so the held set is
+ * almost always a single note -- there is nothing to infer from without this.
+ */
+var recent = [];
+var RECENT_MAX = 32;
 var showNames = false;
 var tuningIndex = 0;
 
@@ -413,8 +592,14 @@ function recompute() {
 
     // No audio thread here, so the search runs inline. In the VST3 the same
     // call had to be moved to a 30Hz UI timer to keep it off processBlock.
-    var wantShapes = instrument === 0 && mode !== 0 && detected.symbol;
+    var wantShapes = instrument === 0 && (mode === 1 || mode === 2) && detected.symbol;
     shapes = wantShapes ? voicingsFor(detected.symbol, tuning(), SHAPES_SHOWN) : [];
+
+    if (instrument === 0 && mode === 3) {
+        resolveScale();
+        scalePos = scalePositions(scaleRootPc, SCALES[scaleIndex][1], tuning(), FRET_COUNT);
+        if (positionIndex >= scalePos.length) positionIndex = 0;
+    }
 
     mgraphics.redraw();
 }
@@ -423,9 +608,41 @@ function recompute() {
 function note(pitch, velocity) {
     if (pitch < 0 || pitch > 127) return;
     // A note-on with velocity 0 is a note-off, per the MIDI spec.
-    if (velocity > 0) held[pitch] = true;
-    else delete held[pitch];
+    if (velocity > 0) {
+        held[pitch] = true;
+        recent.push(pitch);
+        if (recent.length > RECENT_MAX) recent.shift();
+    } else {
+        delete held[pitch];
+    }
     recompute();
+}
+
+/**
+ * From the `v8` object: Ableton's song key. Only a Max device can know this --
+ * the plugin formats expose tempo and playhead position and nothing about key.
+ * Arrives as `key <rootPc> <scaleName>`.
+ */
+function key(rootPc, scaleName) {
+    var index = scaleIndexByName(scaleName);
+    if (index < 0) return;               // a scale we don't draw; keep the last
+    haveLiveKey = true;
+    if (!followLive) return;
+    scaleRootPc = pitchClass(rootPc);
+    scaleIndex = index;
+    recompute();
+}
+
+/** Resolve the scale to draw: Live's key, a guess, or the manual choice. */
+function resolveScale() {
+    if (followLive && haveLiveKey) return;
+    if (followLive && recent.length >= 3) {
+        var guess = inferScale(recent);
+        if (guess) {
+            scaleRootPc = guess.root;
+            scaleIndex = guess.scale;
+        }
+    }
 }
 
 /** Live sends this on transport stop; without it notes stay lit forever. */
@@ -486,7 +703,8 @@ var BOX_COLORS = [
     [0.85, 0.45, 0.95]   // violet
 ];
 
-var MODE_NAMES = ["NOTES", "SHAPES", "NECK"];
+var MODE_NAMES = ["NOTES", "SHAPES", "NECK", "MELODY"];
+var MODE_COUNT = 4;
 
 var HEADER_H = 22;
 var FOOTER_H = 12;
@@ -636,6 +854,90 @@ function paintNeckShapes(g) {
             }
         }
     }
+}
+
+/** How the current scale reads in the header, e.g. "C#m" or "D Dorian". */
+function scaleLabel() {
+    var name = SCALES[scaleIndex][0];
+    var root = SHARP_NAMES[scaleRootPc];
+    if (name === "Minor") return root + "m";
+    if (name === "Major") return root;
+    return root + " " + name;
+}
+
+/**
+ * Melody mode: one scale position on the neck, with the line lighting up as
+ * it passes through.
+ *
+ * Notes mode scatters a single melody note across the whole neck, which is
+ * exactly wrong for playing a line back -- twelve dots and no hand position.
+ * This shows one box instead: the shape you actually put your hand in, with
+ * the played note picked out as it moves.
+ */
+function paintMelody(g) {
+    if (!scalePos.length) {
+        text("no position found for " + scaleLabel(), g.x + 8, g.y + 20, 10, DIM, false);
+        return;
+    }
+
+    var pos = scalePos[positionIndex];
+    var colour = BOX_COLORS[positionIndex % BOX_COLORS.length];
+    var s, i;
+
+    var x0 = g.x + (pos.startFret - 1) * g.fretW;
+    var x1 = g.x + pos.endFret * g.fretW;
+
+    rgba(colour, 0.75);
+    mgraphics.set_line_width(1.5);
+    mgraphics.rectangle(x0, g.y - 1, x1 - x0, g.height + 2);
+    mgraphics.stroke();
+    text("FR " + pos.startFret, x0 + 3, g.y - 4, 9, colour, true);
+
+    var radius = Math.min(9, g.stringGap * 0.46);
+
+    for (i = 0; i < pos.notes.length; i++) {
+        var note = pos.notes[i];
+        var pitch = tuning()[note.string] + note.fret;
+        var pc = pitchClass(pitch);
+        var isRoot = pc === scaleRootPc;
+
+        // Three states: the note sounding right now, another octave of it, and
+        // the rest of the shape sitting quietly under the hand.
+        var sounding = held[pitch] === true;
+        var sameClass = !sounding && heldPitchClasses()[pc] === true;
+
+        var c = centre(g, note.string, note.fret);
+        var r = sounding ? radius : radius * 0.82;
+
+        if (sounding) rgb(PC_COLORS[pc]);
+        else if (sameClass) rgba(PC_COLORS[pc], 0.55);
+        else if (isRoot) rgba(ROOT_FILL, 0.42);
+        else rgba([0.65, 0.68, 0.75], 0.30);
+
+        mgraphics.ellipse(c[0] - r, c[1] - r, r * 2, r * 2);
+        mgraphics.fill();
+
+        // The root is the thing you orient from, so outline it even when quiet.
+        if (isRoot) {
+            rgba(ROOT_FILL, sounding ? 1.0 : 0.8);
+            mgraphics.set_line_width(1.5);
+            mgraphics.ellipse(c[0] - r, c[1] - r, r * 2, r * 2);
+            mgraphics.stroke();
+        }
+
+        if ((showNames || sounding) && r >= 6) {
+            var label = SHARP_NAMES[pc];
+            text(label, c[0] - (label.length > 1 ? 6 : 3), c[1] + 3, 8,
+                 sounding ? [0.10, 0.10, 0.12] : [0.85, 0.85, 0.88], true);
+        }
+    }
+}
+
+/** Pitch-classes currently sounding, for the "another octave of it" state. */
+function heldPitchClasses() {
+    var out = {};
+    for (var p in held) if (held.hasOwnProperty(p)) out[pitchClass(parseInt(p, 10))] = true;
+    return out;
 }
 
 /** Notes mode: every position matching a held pitch-class, lit on the neck. */
@@ -872,6 +1174,11 @@ function buttons(g) {
     b.names = { x: x, y: 4, w: 44, h: 15 };
     x += 48;
     if (instrument === 0) b.tune = { x: x, y: 4, w: 52, h: 15 };
+    if (instrument === 0 && mode === 3) {
+        b.prev = { x: g.w - 46, y: 4, w: 18, h: 15 };
+        b.next = { x: g.w - 24, y: 4, w: 18, h: 15 };
+        b.link = { x: g.w - 104, y: 4, w: 52, h: 15 };
+    }
     return b;
 }
 
@@ -902,6 +1209,23 @@ function paintHeader(g) {
         text("play something", x, 15, 9, DIM, false);
     }
 
+    if (instrument === 0 && mode === 3) {
+        // LIVE when the key came from Ableton, MANUAL when it was overridden or
+        // guessed -- so a wrong-looking scale is traceable to its source.
+        paintButton(b.link, followLive ? (haveLiveKey ? "LIVE" : "GUESS") : "MANUAL",
+                    followLive && haveLiveKey);
+        paintButton(b.prev, "<", false);
+        paintButton(b.next, ">", false);
+
+        var label = scaleLabel();
+        text(label, b.link.x - mgraphics.text_measure(label)[0] - 14, 16, 14, TEXT, true);
+        if (scalePos.length) {
+            var counter = (positionIndex + 1) + "/" + scalePos.length;
+            text(counter, b.link.x - mgraphics.text_measure(label)[0] - 46, 15, 9, DIM, false);
+        }
+        return;
+    }
+
     if (instrument === 0 && mode !== 0 && detected.symbol && !shapes.length) {
         var msg = "no playable shape for " + detected.symbol;
         text(msg, g.w - mgraphics.text_measure(msg)[0] - 8, 15, 9, DIM, false);
@@ -920,6 +1244,9 @@ function paint() {
     } else if (mode === 2 && shapes.length) {
         paintNeck(g);
         paintNeckShapes(g);
+    } else if (mode === 3) {
+        paintNeck(g);
+        paintMelody(g);
     } else {
         // Notes mode, and Chord mode's fallback: a single note has no chord
         // symbol, and that is most of what a monitor sees.
@@ -937,9 +1264,27 @@ function onclick(x, y) {
     var b = buttons(g);
 
     if (hit(b.inst, x, y)) { instrument = instrument ? 0 : 1; recompute(); return; }
-    if (b.mode && hit(b.mode, x, y)) { mode = (mode + 1) % 3; recompute(); return; }
+    if (b.mode && hit(b.mode, x, y)) { mode = (mode + 1) % MODE_COUNT; recompute(); return; }
     if (hit(b.names, x, y)) { showNames = !showNames; mgraphics.redraw(); return; }
     if (b.tune && hit(b.tune, x, y)) { tuningIndex = (tuningIndex + 1) % TUNINGS.length; recompute(); return; }
+
+    if (b.prev && hit(b.prev, x, y)) {
+        if (scalePos.length) positionIndex = (positionIndex + scalePos.length - 1) % scalePos.length;
+        mgraphics.redraw();
+        return;
+    }
+    if (b.next && hit(b.next, x, y)) {
+        if (scalePos.length) positionIndex = (positionIndex + 1) % scalePos.length;
+        mgraphics.redraw();
+        return;
+    }
+    if (b.link && hit(b.link, x, y)) {
+        // Unlinking cycles the scale by hand; relinking snaps back to Live.
+        if (followLive) followLive = false;
+        else { scaleIndex = (scaleIndex + 1) % SCALES.length; }
+        recompute();
+        return;
+    }
 }
 onclick.local = 1;
 
